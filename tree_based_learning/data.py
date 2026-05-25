@@ -1,0 +1,86 @@
+from dataclasses import dataclass
+import logging
+from pathlib import Path
+import polars as pl
+
+
+logger = logging.getLogger(__name__)
+
+DATE_COLUMNS = [
+    "issue_d",
+    "earliest_cr_line",
+    "sec_app_earliest_cr_line",
+    "hardship_start_date",
+    "hardship_end_date",
+    "payment_plan_start_date",
+    "debt_settlement_flag_date",
+    "settlement_date",
+]
+
+
+@dataclass(frozen=True)
+class Inventory:
+    """
+    Maintained inventory of data columns, their roles, and which model versions
+    are using which features and targets.
+    """
+
+    df: pl.DataFrame
+
+    @classmethod
+    def from_csv(cls, path: Path) -> "Inventory":
+        inv = pl.read_csv(path)
+        required = {"name", "role", "keep_v1", "keep_v2", "keep_v3"}
+        missing = required - set(inv.columns)
+        if missing:
+            raise ValueError(f"Inventory missing columns: {missing}")
+        return cls(df=inv)
+
+    def columns_to_load(self) -> list[str]:
+        return self.df.filter(pl.col("role") != "drop")["name"].to_list()
+
+    def features_for(self, version: str) -> list[str]:
+        col = f"keep_{version}"
+        if col not in self.df.columns:
+            raise ValueError(f"No {col} column in inventory")
+        return self.df.filter(
+            (pl.col("role") == "feature") & (pl.col(col).is_in(["y", "derived"]))
+        )["name"].to_list()
+
+
+def load_raw(raw_data_path: Path, inventory: Inventory) -> pl.DataFrame:
+    columns_to_load = inventory.columns_to_load()
+    date_cols = [c for c in DATE_COLUMNS if c in columns_to_load]
+
+    df = (
+        pl.scan_csv(raw_data_path, schema_overrides={"id": pl.String})
+        .with_columns(pl.col("id").cast(pl.Int64, strict=False))
+        .select(columns_to_load)
+        .collect()
+    )
+
+    n_bad = int(df["id"].is_null().sum())
+    if n_bad:
+        logger.info(
+            f"Dropped {n_bad:,} of {len(df):,} rows with non-integer id at load"
+        )
+    df = df.filter(pl.col("id").is_not_null()).with_columns(
+        pl.col(c).str.strptime(pl.Date, format="%b-%Y")
+        for c in date_cols  # empty list date_cols is no-op
+    )
+
+    logger.info(f"Rows loaded: {len(df)}")
+    logger.info(f"Date range loaded: {df['issue_d'].min()} - {df['issue_d'].max()}")
+
+    return df
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    )
+    inv = Inventory.from_csv(Path("data/feature_inventory.csv"))
+    df = load_raw(Path("data/raw/accepted_2007_to_2018Q4.csv.gz"), inv)
+
+    print(df)
