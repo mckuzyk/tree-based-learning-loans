@@ -47,6 +47,27 @@ class Inventory:
             (pl.col("role") == "feature") & (pl.col(col).is_in(["y", "derived"]))
         )["name"].to_list()
 
+    def features_of_kind(self, feature_names: list[str], kind: str) -> list[str]:
+        return self.df.filter(
+            (pl.col("name").is_in(feature_names)) & (pl.col("category") == kind)
+        )["name"].to_list()
+
+
+def parse_date_columns(date_cols) -> pl.Expr:
+    return (
+        pl.col(c).str.strptime(pl.Date, format="%b-%Y") for c in date_cols
+    )  # empty list date_cols is no-op
+
+
+def parse_emp_length(s: pl.Expr) -> pl.Expr:
+    return (
+        pl.when(s == "< 1 year")
+        .then(0)
+        .when(s == "10+ years")
+        .then(10)
+        .otherwise(s.str.extract(r"(\d+)").cast(pl.Int8))
+    )
+
 
 def load_raw(raw_data_path: Path, inventory: Inventory) -> pl.DataFrame:
     columns_to_load = inventory.columns_to_load()
@@ -65,8 +86,8 @@ def load_raw(raw_data_path: Path, inventory: Inventory) -> pl.DataFrame:
             f"Dropped {n_bad:,} of {len(df):,} rows with non-integer id at load"
         )
     df = df.filter(pl.col("id").is_not_null()).with_columns(
-        pl.col(c).str.strptime(pl.Date, format="%b-%Y")
-        for c in date_cols  # empty list date_cols is no-op
+        parse_emp_length(pl.col("emp_length")).alias("emp_length"),
+        *parse_date_columns(date_cols),
     )
 
     logger.info(f"Rows loaded: {len(df)}")
