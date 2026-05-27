@@ -47,6 +47,12 @@ class Inventory:
             (pl.col("role") == "feature") & (pl.col(col).is_in(["y", "derived"]))
         )["name"].to_list()
 
+    def target_for(self, version: str) -> str:
+        col = f"keep_{version}"
+        if col not in self.df.columns:
+            raise ValueError(f"No {col} column in inventory")
+        return self.df.filter(pl.col(col) == "target")["name"][0]
+
     def features_of_kind(self, feature_names: list[str], kind: str) -> list[str]:
         return self.df.filter(
             (pl.col("name").is_in(feature_names)) & (pl.col("category") == kind)
