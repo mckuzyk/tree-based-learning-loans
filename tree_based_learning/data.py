@@ -16,6 +16,7 @@ DATE_COLUMNS = [
     "debt_settlement_flag_date",
     "settlement_date",
 ]
+TERMINAL_STATUSES = {"Fully Paid", "Charged Off"}
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,10 @@ def parse_emp_length(s: pl.Expr) -> pl.Expr:
 
 
 def load_raw(raw_data_path: Path, inventory: Inventory) -> pl.DataFrame:
+    """
+    Handles poorly formatted and correct data types. This is the shared baseline
+    data for everything, no model-specific transformations.
+    """
     columns_to_load = inventory.columns_to_load()
     date_cols = [c for c in DATE_COLUMNS if c in columns_to_load]
 
@@ -91,14 +96,59 @@ def load_raw(raw_data_path: Path, inventory: Inventory) -> pl.DataFrame:
         logger.info(
             f"Dropped {n_bad:,} of {len(df):,} rows with non-integer id at load"
         )
-    df = df.filter(pl.col("id").is_not_null()).with_columns(
-        parse_emp_length(pl.col("emp_length")).alias("emp_length"),
-        *parse_date_columns(date_cols),
-    )
+    df = (
+        df.filter(pl.col("id").is_not_null())
+        .with_columns(
+            parse_emp_length(pl.col("emp_length")).alias("emp_length"),
+            *parse_date_columns(date_cols),
+        )
+        .with_columns(pl.col(pl.String).str.strip_chars())
+    )  # Normalize all string columns
 
     logger.info(f"Rows loaded: {len(df)}")
     logger.info(f"Date range loaded: {df['issue_d'].min()} - {df['issue_d'].max()}")
 
+    return df
+
+
+def prepare_modeling_frame(df: pl.DataFrame) -> pl.DataFrame:
+    """
+    Reduce to loans with status "Fully Paid" or "Charged Off", and creates
+    a binary target column "default" which is 1 for charged off loans,
+    0 for fully paid.
+    """
+    n_before = len(df)
+    df = df.filter(pl.col("loan_status").is_in(TERMINAL_STATUSES))
+    n_after = len(df)
+    logger.info(
+        f"Filtered to terminal statuses: {n_after:,} of {n_before:,} loans "
+        f"({100 * n_after / n_before:.1f}%) — {n_before - n_after:,} dropped"
+    )
+
+    df = df.with_columns(
+        (pl.col("loan_status") == "Charged Off").cast(pl.Int8).alias("default")
+    )
+
+    rate = df["default"].mean()
+    logger.info(f"Default rate: {rate:.3f} ({df['default'].sum():,} of {len(df):,})")
+    return df
+
+
+def load_modeling_frame(
+    raw_data_path: Path,
+    inventory: Inventory,
+    terms: list[str] | None = None,
+) -> pl.DataFrame:
+    """
+    Load a frame ready for modeling. By default, 36 and 60 month loans are included.
+    Subset of terms can be specified with the `terms` argument.
+    """
+    df = load_raw(raw_data_path, inventory)
+    df = prepare_modeling_frame(df)
+    if terms:
+        n_before = len(df)
+        df = df.filter(pl.col("term").is_in(terms))
+        logger.info(f"Filtered to terms {terms}: {len(df):,} of {n_before:,} loans")
     return df
 
 
@@ -108,6 +158,6 @@ if __name__ == "__main__":
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
     inv = Inventory.from_csv(Path("data/feature_inventory.csv"))
-    df = load_raw(Path("data/raw/accepted_2007_to_2018Q4.csv.gz"), inv)
+    df = load_modeling_frame(Path("data/raw/accepted_2007_to_2018Q4.csv.gz"), inv)
 
     print(df)
