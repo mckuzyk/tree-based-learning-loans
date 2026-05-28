@@ -120,7 +120,8 @@ def train_lgbm(
     target_col: str,
     features: list[str],
     inventory: Inventory,
-    estimator: LogisticRegression | None = None,
+    eval_df: pl.DataFrame | None = None,
+    estimator: lgb.LGBMClassifier | None = None,
 ) -> ModelArtifact:
 
     cat_features = inventory.features_of_kind(
@@ -137,6 +138,15 @@ def train_lgbm(
     # LGBM has bug in polars implementation currently
     X_train = preprocess(train_df).to_pandas()
 
+    if eval_df is not None:
+        X_val = preprocess(eval_df).to_pandas()
+        y_val = eval_df[target_col].to_numpy()
+        eval_set = [(X_val, y_val)]
+    else:
+        eval_set = None
+
+    callbacks = [lgb.early_stopping(50)] if eval_set is not None else None
+
     model = estimator or lgb.LGBMClassifier(
         n_estimators=500,
         learning_rate=0.05,
@@ -144,9 +154,20 @@ def train_lgbm(
         verbose=-1,
     )
 
-    y = train_df[target_col]
+    y = train_df[target_col].to_numpy()
     with _log_duration(f"Fitting LGBM (n={len(train_df):,}, features={len(features)})"):
-        model.fit(X_train, y, categorical_feature=cat_features)
+        model.fit(
+            X_train,
+            y,
+            categorical_feature=cat_features,
+            eval_set=eval_set,
+            eval_metric="binary_logloss",
+            callbacks=callbacks,
+        )
+
+    logger.info(
+        f"LGBM stopped at iteration {model.best_iteration_} of {model.n_estimators}"
+    )
 
     def predict_proba(df: pl.DataFrame) -> np.ndarray:
         return model.predict_proba(preprocess(df).to_pandas())[:, 1]
