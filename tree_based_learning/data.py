@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 import logging
 from pathlib import Path
 import polars as pl
@@ -150,6 +151,28 @@ def load_modeling_frame(
         df = df.filter(pl.col("term").is_in(terms))
         logger.info(f"Filtered to terms {terms}: {len(df):,} of {n_before:,} loans")
     return df
+
+
+def split_by_time(
+    df: pl.DataFrame, train_end: date, val_end: date, date_col: str = "issue_d"
+) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+    """Time based splits."""
+
+    assert train_end < val_end, (
+        f"train_end ({train_end}) must precede val_end ({val_end})"
+    )
+
+    train = df.filter(pl.col(date_col) < train_end)
+    val = df.filter((pl.col(date_col) >= train_end) & (pl.col(date_col) < val_end))
+    test = df.filter(pl.col(date_col) >= val_end)
+
+    logger.info(
+        f"Time split on {date_col}: "
+        f"train={len(train):,} (<{train_end}), "
+        f"val={len(val):,} ([{train_end}, {val_end})), "
+        f"test={len(test):,} (>={val_end})"
+    )
+    return train, val, test
 
 
 if __name__ == "__main__":
