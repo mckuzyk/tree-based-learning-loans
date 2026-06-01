@@ -49,6 +49,7 @@ def _log_metrics(y, preds):
 
 
 def train_lr(
+    name: str,
     train_df: pl.DataFrame,
     target_col: str,
     features: list[str],
@@ -101,9 +102,7 @@ def train_lr(
 
     _log_metrics(y, preds)
 
-    return ModelArtifact(
-        "lr_v1", predict_proba, {"pipeline": pipe, "features": features}
-    )
+    return ModelArtifact(name, predict_proba, {"pipeline": pipe, "features": features})
 
 
 def apply_ordinal_encoding(
@@ -116,6 +115,7 @@ def apply_ordinal_encoding(
 
 
 def train_lgbm(
+    name: str,
     train_df: pl.DataFrame,
     target_col: str,
     features: list[str],
@@ -175,6 +175,4 @@ def train_lgbm(
     preds = predict_proba(train_df)
     _log_metrics(y, preds)
 
-    return ModelArtifact(
-        "lgbm_v1", predict_proba, {"model": model, "features": features}
-    )
+    return ModelArtifact(name, predict_proba, {"model": model, "features": features})

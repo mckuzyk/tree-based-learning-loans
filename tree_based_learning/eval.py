@@ -90,13 +90,13 @@ if __name__ == "__main__":
 
     features = inv.features_for("v1")
 
-    lr = train_lr(train_df, "default", features, inv)
-    lgbm = train_lgbm(train_df, "default", features, inv, eval_df=eval_df)
+    lr = train_lr("lr_v1", train_df, "default", features, inv)
+    lgbm = train_lgbm("lgbm_v1", train_df, "default", features, inv, eval_df=eval_df)
 
     features = inv.features_for("v2")
 
-    lr2 = train_lr(train_df, "default", features, inv)
-    lgbm2 = train_lgbm(train_df, "default", features, inv, eval_df=eval_df)
+    lr2 = train_lr("lr_v2", train_df, "default", features, inv)
+    lgbm2 = train_lgbm("lgbm_v2", train_df, "default", features, inv, eval_df=eval_df)
 
     print("Train baseline:", baseline_metrics(train_df["default"].to_numpy()))
     print("Eval baseline: ", baseline_metrics(eval_df["default"].to_numpy()))
