@@ -54,6 +54,7 @@ def train_lr(
     target_col: str,
     features: list[str],
     inventory: Inventory,
+    eval_df: pl.DataFrame | None = None,  # accepted for API uniformity; LR doesn't use
     estimator: LogisticRegression | None = None,
 ) -> ModelArtifact:
 
