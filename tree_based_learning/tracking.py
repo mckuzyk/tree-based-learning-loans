@@ -1,3 +1,4 @@
+import logging
 from typing import Callable
 import mlflow
 import subprocess
@@ -7,6 +8,9 @@ import polars as pl
 from tree_based_learning.data import Inventory
 from tree_based_learning.models import ModelArtifact
 from tree_based_learning.eval import evaluate
+
+
+logger = logging.getLogger(__name__)
 
 
 def git_state() -> dict:
@@ -25,6 +29,7 @@ def run_experiment(
     target_col: str = "default",
     model_kwargs: dict | None = None,
 ) -> tuple[ModelArtifact, dict[str, float]]:
+    logger.info(f"Starting experiment {name}")
     with mlflow.start_run(run_name=name):
         mlflow.set_tags(git_state())
         mlflow.log_params({"feature_set": feature_set, **(model_kwargs or {})})
@@ -36,6 +41,8 @@ def run_experiment(
             inventory=inventory,
             eval_df=val_df,
         )
-        metrics = evaluate(artifact, val_df, target_col)
-        mlflow.log_metrics(metrics)
-        return artifact, metrics
+        train_metrics = evaluate(artifact, train_df, target_col)
+        val_metrics = evaluate(artifact, val_df, target_col)
+        mlflow.log_metrics({f"train_{k}": v for k, v in train_metrics.items()})
+        mlflow.log_metrics({f"val_{k}": v for k, v in val_metrics.items()})
+        return artifact, train_metrics, val_metrics

@@ -32,22 +32,24 @@ class Inventory:
     @classmethod
     def from_csv(cls, path: Path) -> "Inventory":
         inv = pl.read_csv(path)
-        required = {"name", "role", "keep_v1", "keep_v2", "keep_v3"}
+        required = {"name", "source", "role", "keep_v1", "keep_v2", "keep_v3"}
         missing = required - set(inv.columns)
         if missing:
             raise ValueError(f"Inventory missing columns: {missing}")
         return cls(df=inv)
 
     def columns_to_load(self) -> list[str]:
-        return self.df.filter(pl.col("role") != "drop")["name"].to_list()
+        return self.df.filter((pl.col("role") != "drop") & (pl.col("source") == "raw"))[
+            "name"
+        ].to_list()
 
     def features_for(self, version: str) -> list[str]:
         col = f"keep_{version}"
         if col not in self.df.columns:
             raise ValueError(f"No {col} column in inventory")
-        return self.df.filter(
-            (pl.col("role") == "feature") & (pl.col(col).is_in(["y", "derived"]))
-        )["name"].to_list()
+        return self.df.filter((pl.col("role") == "feature") & (pl.col(col) == "y"))[
+            "name"
+        ].to_list()
 
     def target_for(self, version: str) -> str:
         col = f"keep_{version}"
@@ -181,6 +183,6 @@ if __name__ == "__main__":
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
     inv = Inventory.from_csv(Path("data/feature_inventory.csv"))
-    df = load_modeling_frame(Path("data/raw/accepted_2007_to_2018Q4.csv.gz"), inv)
-
-    print(df)
+#    df = load_modeling_frame(Path("data/raw/accepted_2007_to_2018Q4.csv.gz"), inv)
+#
+#    print(df)

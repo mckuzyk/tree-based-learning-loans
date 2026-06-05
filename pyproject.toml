@@ -10,10 +10,12 @@ dependencies = [
     "jupyter>=1.1.1",
     "lightgbm>=4.5.0",
     "matplotlib>=3.10.9",
+    "mlflow>=2",
     "numpy>=2.4.6",
-    "pandas>=3.0.3",
+    "pandas>=2.0.0",
     "polars>=1.41.0",
-    "pyarrow>=24.0.0",
+    "protobuf<5",
+    "pyarrow>=15.0.0",
     "scikit-learn>=1.8.0",
 ]
 
