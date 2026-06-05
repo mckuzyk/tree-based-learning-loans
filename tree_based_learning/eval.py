@@ -44,7 +44,11 @@ def evaluate(
 
 
 def baseline_metrics(y: np.ndarray) -> dict[str, float]:
-    """Metrics for the trivial 'predict the positive rate' model."""
+    """
+    Metrics for the trivial 'predict the positive rate' model.
+
+    arg y is binary array of target labels
+    """
     p = float(y.mean())
     return {
         "positive_rate": p,
