@@ -39,13 +39,22 @@ class ModelArtifact:
     metadata: dict
 
 
-def _log_metrics(y, preds):
+def _log_training_metrics(y, preds):
     logger.info(
         f"Training metrics: "
         f"AUC={roc_auc_score(y, preds):.4f}, "
         f"AP={average_precision_score(y, preds):.4f}, "
         f"Brier={brier_score_loss(y, preds):.4f}"
     )
+
+
+def apply_ordinal_encoding(
+    df: pl.DataFrame, ordinal_features: list[str]
+) -> pl.DataFrame:
+    for col in ordinal_features:
+        mapping = {v: i for i, v in enumerate(ORDINAL_CATEGORIES[col])}
+        df = df.with_columns(pl.col(col).replace_strict(mapping, default=-1).alias(col))
+    return df
 
 
 def train_lr(
@@ -58,9 +67,9 @@ def train_lr(
     estimator: LogisticRegression | None = None,
 ) -> ModelArtifact:
 
-    numeric = inventory.features_of_kind(features, "numeric")
-    low_card_cat = inventory.features_of_kind(features, "categorical_low")
-    ordinal = inventory.features_of_kind(features, "ordinal")
+    numeric_features = inventory.features_of_kind(features, "numeric")
+    cat_features = inventory.features_of_kind(features, "categorical_low")
+    ordinal_features = inventory.features_of_kind(features, "ordinal")
 
     numeric_pipeline = Pipeline(
         [
@@ -70,16 +79,16 @@ def train_lr(
     )
     low_cat_encoder = OneHotEncoder(handle_unknown="ignore", min_frequency=50)
     ordinal_encoder = OrdinalEncoder(
-        categories=[ORDINAL_CATEGORIES[c] for c in ordinal],
+        categories=[ORDINAL_CATEGORIES[c] for c in ordinal_features],
         handle_unknown="use_encoded_value",
         unknown_value=-1,
     )
 
     preprocess = ColumnTransformer(
         [
-            ("num", numeric_pipeline, numeric),
-            ("low_cat", low_cat_encoder, low_card_cat),
-            ("ord", ordinal_encoder, ordinal),
+            ("num", numeric_pipeline, numeric_features),
+            ("low_cat", low_cat_encoder, cat_features),
+            ("ord", ordinal_encoder, ordinal_features),
         ],
         remainder="drop",
     )
@@ -101,18 +110,13 @@ def train_lr(
 
     preds = predict_proba(train_df)
 
-    _log_metrics(y, preds)
+    _log_training_metrics(y, preds)
 
-    return ModelArtifact(name, predict_proba, {"pipeline": pipe, "features": features})
-
-
-def apply_ordinal_encoding(
-    df: pl.DataFrame, ordinal_features: list[str]
-) -> pl.DataFrame:
-    for col in ordinal_features:
-        mapping = {v: i for i, v in enumerate(ORDINAL_CATEGORIES[col])}
-        df = df.with_columns(pl.col(col).replace_strict(mapping, default=-1).alias(col))
-    return df
+    return ModelArtifact(
+        name,
+        predict_proba,
+        {"pipeline": pipe, "features": features},
+    )
 
 
 def train_lgbm(
@@ -174,6 +178,15 @@ def train_lgbm(
         return model.predict_proba(preprocess(df).to_pandas())[:, 1]
 
     preds = predict_proba(train_df)
-    _log_metrics(y, preds)
+    _log_training_metrics(y, preds)
 
-    return ModelArtifact(name, predict_proba, {"model": model, "features": features})
+    return ModelArtifact(
+        name,
+        predict_proba,
+        {
+            "model": model,
+            "features": features,
+            "cat_features": cat_features,
+            "ordinal_features": ordinal_features,
+        },
+    )
