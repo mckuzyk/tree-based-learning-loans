@@ -17,6 +17,7 @@ dependencies = [
     "protobuf<5",
     "pyarrow>=15.0.0",
     "scikit-learn>=1.8.0",
+    "tqdm>=4.68.1",
 ]
 
 [build-system]
