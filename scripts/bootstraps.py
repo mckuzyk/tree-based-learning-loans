@@ -92,6 +92,10 @@ if __name__ == "__main__":
     from tree_based_learning.features import add_v3_features
     from tree_based_learning.eval import baseline_metrics
 
+    rc = Path().home() / ".config/matplotlib/matplotlibrc_6color"
+    if rc.exists():
+        plt.style.use(rc)
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
